@@ -3,6 +3,59 @@ document.addEventListener("DOMContentLoaded", () => {
   const activitySelect = document.getElementById("activity");
   const signupForm = document.getElementById("signup-form");
   const messageDiv = document.getElementById("message");
+  const signupContainer = document.getElementById("signup-container");
+  const loginButton = document.getElementById("login-button");
+  const logoutButton = document.getElementById("logout-button");
+  const loginDialog = document.getElementById("login-dialog");
+  const loginForm = document.getElementById("login-form");
+  const loginError = document.getElementById("login-error");
+  let authenticated = false;
+
+  async function refreshSession() {
+    const response = await fetch("/auth/session");
+    authenticated = response.ok && (await response.json()).authenticated;
+    loginButton.classList.toggle("hidden", authenticated);
+    logoutButton.classList.toggle("hidden", !authenticated);
+    signupContainer.classList.toggle("hidden", !authenticated);
+    await fetchActivities();
+  }
+
+  loginButton.addEventListener("click", () => loginDialog.showModal());
+  document.getElementById("cancel-login").addEventListener("click", () => loginDialog.close());
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      const response = await fetch("/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("username").value,
+          password: document.getElementById("password").value,
+        }),
+      });
+      if (!response.ok) {
+        loginError.textContent = "Invalid username or password.";
+        loginError.classList.remove("hidden");
+        return;
+      }
+      loginForm.reset();
+      loginError.classList.add("hidden");
+      loginDialog.close();
+      await refreshSession();
+    } catch (error) {
+      loginError.textContent = "Unable to log in. Please try again.";
+      loginError.classList.remove("hidden");
+    }
+  });
+  logoutButton.addEventListener("click", async () => {
+    try {
+      const response = await fetch("/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Logout failed");
+      await refreshSession();
+    } catch (error) {
+      console.error("Error logging out:", error);
+    }
+  });
 
   // Function to fetch activities from API
   async function fetchActivities() {
@@ -12,6 +65,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       // Clear loading message
       activitiesList.innerHTML = "";
+      activitySelect.innerHTML = '<option value="">-- Select an activity --</option>';
 
       // Populate activities list
       Object.entries(activities).forEach(([name, details]) => {
@@ -21,31 +75,42 @@ document.addEventListener("DOMContentLoaded", () => {
         const spotsLeft =
           details.max_participants - details.participants.length;
 
-        // Create participants HTML with delete icons instead of bullet points
-        const participantsHTML =
-          details.participants.length > 0
-            ? `<div class="participants-section">
-              <h5>Participants:</h5>
-              <ul class="participants-list">
-                ${details.participants
-                  .map(
-                    (email) =>
-                      `<li><span class="participant-email">${email}</span><button class="delete-btn" data-activity="${name}" data-email="${email}">❌</button></li>`
-                  )
-                  .join("")}
-              </ul>
-            </div>`
-            : `<p><em>No participants yet</em></p>`;
-
-        activityCard.innerHTML = `
-          <h4>${name}</h4>
-          <p>${details.description}</p>
-          <p><strong>Schedule:</strong> ${details.schedule}</p>
-          <p><strong>Availability:</strong> ${spotsLeft} spots left</p>
-          <div class="participants-container">
-            ${participantsHTML}
-          </div>
-        `;
+        const title = document.createElement("h4");
+        title.textContent = name;
+        const description = document.createElement("p");
+        description.textContent = details.description;
+        const schedule = document.createElement("p");
+        schedule.textContent = `Schedule: ${details.schedule}`;
+        const availability = document.createElement("p");
+        availability.textContent = `Availability: ${spotsLeft} spots left`;
+        const participants = document.createElement("div");
+        participants.className = "participants-container participants-section";
+        if (details.participants.length) {
+          const heading = document.createElement("h5");
+          heading.textContent = "Participants:";
+          const list = document.createElement("ul");
+          details.participants.forEach((email) => {
+            const item = document.createElement("li");
+            const label = document.createElement("span");
+            label.className = "participant-email";
+            label.textContent = email;
+            item.appendChild(label);
+            if (authenticated) {
+              const button = document.createElement("button");
+              button.className = "delete-btn";
+              button.dataset.activity = name;
+              button.dataset.email = email;
+              button.textContent = "❌";
+              button.setAttribute("aria-label", `Remove ${email} from ${name}`);
+              item.appendChild(button);
+            }
+            list.appendChild(item);
+          });
+          participants.append(heading, list);
+        } else {
+          participants.textContent = "No participants yet";
+        }
+        activityCard.append(title, description, schedule, availability, participants);
 
         activitiesList.appendChild(activityCard);
 
@@ -156,5 +221,8 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Initialize app
-  fetchActivities();
+  refreshSession().catch((error) => {
+    console.error("Error checking session:", error);
+    fetchActivities();
+  });
 });
