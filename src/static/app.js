@@ -148,6 +148,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       );
 
+      if (response.status === 401) await refreshSession();
+
       const result = await response.json();
 
       if (response.ok) {
@@ -191,6 +193,8 @@ document.addEventListener("DOMContentLoaded", () => {
           method: "POST",
         }
       );
+
+      if (response.status === 401) await refreshSession();
 
       const result = await response.json();
 
