@@ -62,8 +62,12 @@ def login(credentials: LoginCredentials, response: Response):
     if not hmac.compare_digest(password_hash, expected_hash):
         raise HTTPException(status_code=401, detail="Invalid username or password")
 
+    now = time.monotonic()
+    for expired_token, expires_at in teacher_sessions.copy().items():
+        if expires_at <= now:
+            teacher_sessions.pop(expired_token, None)
     token = secrets.token_urlsafe(32)
-    teacher_sessions[token] = time.monotonic() + SESSION_DURATION
+    teacher_sessions[token] = now + SESSION_DURATION
     response.set_cookie(
         SESSION_COOKIE, token, max_age=SESSION_DURATION, httponly=True,
         secure=os.environ.get("SESSION_COOKIE_SECURE", "").lower() == "true",
